@@ -37,3 +37,4 @@ map("n", "<S-Tab>", "<cmd>tabprevious<CR>", opts)
 -- Search
 map("n", "<leader>ff", "<cmd>Search<CR>", opts)
 map("n", "<Esc>", "<cmd>nohlsearch<CR>", opts)
+

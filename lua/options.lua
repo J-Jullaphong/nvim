@@ -35,6 +35,7 @@ opt.showmode = false
 opt.laststatus = 3
 opt.splitright = true
 opt.splitbelow = true
+opt.statusline = [[ %{%get({'n':'NORMAL','i':'INSERT','v':'VISUAL','V':'V-LINE',"\<C-v>":'V-BLOCK','R':'REPLACE','c':'COMMAND','t':'TERMINAL'},mode(),mode())%} | %f %m%=%l:%c ]]
 
 -- Files
 opt.swapfile = false
@@ -53,3 +54,4 @@ g.netrw_liststyle = 3
 -- Syntax and filetypes
 cmd("syntax enable")
 cmd("filetype plugin indent on")
+

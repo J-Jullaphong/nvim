@@ -261,3 +261,4 @@ vim.g.terminal_color_12 = c.blue
 vim.g.terminal_color_13 = c.pink
 vim.g.terminal_color_14 = c.teal
 vim.g.terminal_color_15 = c.text
+
