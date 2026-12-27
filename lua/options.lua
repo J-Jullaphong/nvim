@@ -48,7 +48,6 @@ opt.mouse = "a"
 opt.clipboard = "unnamedplus"
 
 -- Netrw
-g.netrw_banner = 0
 g.netrw_liststyle = 3
 
 -- Syntax and filetypes
