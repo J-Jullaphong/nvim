@@ -5,4 +5,5 @@ require("commands")
 require("keymaps")
 require("options")
 require("statusline")
+require("directory")
 
