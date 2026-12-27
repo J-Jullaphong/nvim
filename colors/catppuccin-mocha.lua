@@ -134,6 +134,14 @@ local groups = {
   PmenuSbar = { bg = c.surface1 },
   PmenuThumb = { bg = c.overlay0 },
 
+  -- Statusline modes
+  StlNormal  = { fg = c.base, bg = c.blue, bold = true },
+  StlInsert  = { fg = c.base, bg = c.green, bold = true },
+  StlVisual  = { fg = c.base, bg = c.mauve, bold = true },
+  StlReplace = { fg = c.base, bg = c.red, bold = true },
+  StlCommand = { fg = c.base, bg = c.yellow, bold = true },
+  StlGit     = { fg = c.subtext0, bg = c.surface0, bold = true },
+
   -- Messages
   ErrorMsg = { fg = c.red },
   WarningMsg = { fg = c.yellow },
