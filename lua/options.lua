@@ -46,6 +46,8 @@ opt.backspace = "indent,eol,start"
 -- Editing
 opt.mouse = "a"
 opt.clipboard = "unnamedplus"
+opt.completeopt = { "menu", "menuone", "noselect" }
+opt.complete = ".,w,b"
 
 -- Netrw
 g.netrw_liststyle = 3
@@ -54,3 +56,5 @@ g.netrw_liststyle = 3
 cmd("syntax enable")
 cmd("filetype plugin indent on")
 
+opt.diffopt:append("filler")
+opt.diffopt:append("linematch:60")

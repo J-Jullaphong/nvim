@@ -140,6 +140,7 @@ local groups = {
   StlVisual  = { fg = c.base, bg = c.mauve, bold = true },
   StlReplace = { fg = c.base, bg = c.red, bold = true },
   StlCommand = { fg = c.base, bg = c.yellow, bold = true },
+  StlTerminal = { fg = c.base, bg = c.teal, bold = true },
   StlGit     = { fg = c.subtext0, bg = c.surface0, bold = true },
 
   -- Messages

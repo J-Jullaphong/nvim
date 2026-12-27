@@ -19,7 +19,7 @@ _G.statusline_mode = function()
         ["\22"] = "StlVisual",
         R = "StlReplace",
         c = "StlCommand",
-        t = "StlInsert",
+        t = "StlTerminal",
     }
 
     return "%#" .. (colors[mode] or "StlNormal") .. "# "
@@ -32,3 +32,4 @@ _G.statusline_git = function()
 end
 
 vim.opt.statusline = "%{%v:lua.statusline_mode()%}%{%v:lua.statusline_git()%} %{expand('%:.')} %m%=%l:%c"
+
