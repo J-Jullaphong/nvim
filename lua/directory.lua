@@ -1,244 +1,365 @@
+local api = vim.api
 local bo = vim.bo
 local fn = vim.fn
+local uv = vim.uv
 local cmd = vim.cmd
 local map = vim.keymap.set
 
-local clipboard = {}
-local clipboard_action = nil
+local clipboard = {
+    path = nil,
+    action = nil,
+}
 
-map("n", "<C-f>", function()
-    if bo.filetype == "directory" then
-        cmd("b#")
+-- Helpers
+
+local function in_directory()
+    return bo.filetype == "directory"
+end
+
+local function current_dir()
+    return fn.expand("%:p")
+end
+
+local function current_entry()
+    local line = fn.getline(".")
+
+    if line == "" then
+        return nil
+    end
+
+    return line:gsub("/$", "")
+end
+
+local function join(...)
+    return vim.fs.joinpath(...)
+end
+
+local function exists(path)
+    return uv.fs_stat(path) ~= nil
+end
+
+local function refresh()
+    local dir = current_dir()
+
+    vim.cmd.bwipeout({ bang = true })
+    vim.cmd.edit(vim.fn.fnameescape(dir))
+end
+
+local function notify(message, level)
+    vim.notify(message, level or vim.log.levels.INFO)
+end
+
+local function require_directory()
+    if in_directory() then
+        return true
+    end
+
+    return false
+end
+
+local function entry_path()
+    local entry = current_entry()
+
+    if not entry then
+        return nil
+    end
+
+    return join(current_dir(), entry)
+end
+
+-- Filesystem operations
+
+local function copy_recursive(source, destination)
+    local stat = uv.fs_stat(source)
+
+    if not stat then
+        return false, "Source does not exist"
+    end
+
+    if stat.type == "directory" then
+        local ok, err = fn.mkdir(destination, "p")
+
+        if ok == 0 then
+            return false, err or "Could not create directory"
+        end
+
+        for _, item in ipairs(fn.readdir(source)) do
+            local success, message = copy_recursive(
+                join(source, item),
+                join(destination, item)
+            )
+
+            if not success then
+                return false, message
+            end
+        end
     else
-        cmd("edit .")
-    end
-end, { desc = "Toggle directory browser" })
+        local ok, err = uv.fs_copyfile(source, destination)
 
-map("n", "<leader>t", function()
-    if bo.filetype ~= "directory" then
+        if not ok then
+            return false, err
+        end
+    end
+
+    return true
+end
+
+local function create_entry()
+    if not require_directory() then
         return
     end
 
-    local file = fn.expand("<cfile>")
-    if file ~= "" then
-        cmd("tabedit " .. fn.fnameescape(file))
-    end
-end, { desc = "Open directory entry in new tab" })
+    local dir = current_dir()
+    local parent = dir
+    local entry = current_entry()
 
-map("n", "<leader>A", function()
-    if bo.filetype ~= "directory" then
-        return
-    end
-
-    local current_dir = fn.expand("%:p")
-    local entry = fn.expand("<cfile>")
-    local parent_dir = current_dir
-
-    if entry ~= "" then
-        local target = fn.fnamemodify(current_dir .. "/" .. entry, ":p")
+    if entry then
+        local target = join(dir, entry)
 
         if fn.isdirectory(target) == 1 then
-            parent_dir = target
+            parent = target
         end
     end
 
     local name = fn.input("Create file/directory: ")
+
     if name == "" then
         return
     end
 
-    local path = parent_dir .. "/" .. name
+    local path = join(parent, name)
 
     if name:sub(-1) == "/" then
-        fn.mkdir(path, "p")
+        local ok, err = fn.mkdir(path, "p")
+
+        if ok == 0 then
+            notify("Create failed: " .. tostring(err), vim.log.levels.ERROR)
+            return
+        end
     else
-        fn.mkdir(fn.fnamemodify(path, ":h"), "p")
-        fn.writefile({}, path)
+        local ok, err = fn.mkdir(fn.fnamemodify(path, ":h"), "p")
+
+        if ok == 0 then
+            notify("Create failed: " .. tostring(err), vim.log.levels.ERROR)
+            return
+        end
+
+        ok, err = fn.writefile({}, path)
+
+        if ok ~= 0 then
+            notify("Create failed: " .. tostring(err), vim.log.levels.ERROR)
+            return
+        end
     end
 
-    cmd("edit " .. fn.fnameescape(current_dir))
-end, { desc = "Create file or directory" })
+    refresh()
+end
 
-map("n", "<leader>R", function()
-    if bo.filetype ~= "directory" then
+local function rename_entry()
+    if not require_directory() then
         return
     end
 
-    local current_dir = fn.expand("%:p")
-    local entry = fn.expand("<cfile>")
+    local source = entry_path()
 
-    if entry == "" or entry == "." or entry == ".." then
+    if not source then
         return
     end
 
-    local old_path = current_dir .. "/" .. entry
-    local new_name = fn.input("Rename to: ", entry)
+    local entry = current_entry()
+    local name = fn.input("Rename to: ", entry)
 
-    if new_name == "" or new_name == entry then
+    if name == "" or name == entry then
         return
     end
 
-    local new_path = current_dir .. "/" .. new_name
+    local destination = join(current_dir(), name)
 
-    if fn.filereadable(new_path) == 1
-        or fn.isdirectory(new_path) == 1 then
-        vim.notify("Destination already exists", vim.log.levels.ERROR)
+    if exists(destination) then
+        notify("Destination already exists", vim.log.levels.ERROR)
         return
     end
 
-    local ok, err = vim.uv.fs_rename(old_path, new_path)
+    local ok, err = uv.fs_rename(source, destination)
 
     if not ok then
-        vim.notify("Rename failed: " .. err, vim.log.levels.ERROR)
+        notify("Rename failed: " .. tostring(err), vim.log.levels.ERROR)
         return
     end
 
-    cmd("edit " .. fn.fnameescape(current_dir))
-end, { desc = "Rename file or directory" })
+    refresh()
+end
 
-map("n", "<leader>D", function()
-    if bo.filetype ~= "directory" then
+local function delete_entry()
+    if not require_directory() then
         return
     end
 
-    local current_dir = fn.expand("%:p")
-    local entry = fn.expand("<cfile>")
+    local path = entry_path()
 
-    if entry == "" or entry == "." or entry == ".." then
+    if not path or not exists(path) then
         return
     end
 
-    local path = current_dir .. "/" .. entry
-
-    if fn.filereadable(path) ~= 1 and fn.isdirectory(path) ~= 1 then
-        return
-    end
-
+    local entry = current_entry()
     local is_dir = fn.isdirectory(path) == 1
+
     local message = is_dir
-        and "Recursively delete '" .. entry .. "' and all its contents?"
-        or "Delete '" .. entry .. "'?"
+        and ("Recursively delete '%s' and all its contents?"):format(entry)
+        or ("Delete '%s'?"):format(entry)
 
-    local confirm = fn.confirm(message, "&Yes\n&No", 2)
-
-    if confirm ~= 1 then
+    if fn.confirm(message, "&Yes\n&No", 2) ~= 1 then
         return
     end
 
     local result = fn.delete(path, "rf")
 
     if result ~= 0 then
-        vim.notify("Delete failed: " .. path, vim.log.levels.ERROR)
+        notify("Delete failed: " .. path, vim.log.levels.ERROR)
         return
     end
 
-    cmd("edit " .. fn.fnameescape(current_dir))
-end, { desc = "Delete file or directory recursively" })
+    refresh()
+end
+
+local function set_clipboard(action)
+    if not require_directory() then
+        return
+    end
+
+    local path = entry_path()
+
+    if not path then
+        return
+    end
+
+    clipboard.path = path
+    clipboard.action = action
+
+    notify(("%s: %s"):format(action == "cut" and "Cut" or "Copied", current_entry()))
+end
+
+local function unique_destination(destination, name)
+    local path = join(destination, name)
+
+    if not exists(path) then
+        return path
+    end
+
+    local base, extension = name:match("^(.*)(%.[^.]*)$")
+
+    if not base or base == "" then
+        base = name
+        extension = ""
+    end
+
+    local index = 1
+
+    repeat
+        local new_name = ("%s (%d)%s"):format(base, index, extension)
+        path = join(destination, new_name)
+        index = index + 1
+    until not exists(path)
+
+    return path
+end
+
+local function paste_entry()
+    if not require_directory() then
+        return
+    end
+
+    local source = clipboard.path
+
+    if not source then
+        notify("Clipboard is empty", vim.log.levels.WARN)
+        return
+    end
+
+    source = vim.fs.normalize(source)
+
+    local destination = current_dir()
+    local name = fn.fnamemodify(source, ":t")
+    local target = unique_destination(destination, name)
+
+    if fn.isdirectory(source) == 1 then
+        local source_real = uv.fs_realpath(source)
+        local destination_real = uv.fs_realpath(destination)
+
+        if source_real and destination_real then
+            local relative = vim.fs.relpath(source_real, destination_real)
+
+            if relative == "." or (
+                relative
+                and (relative == ".." or relative:sub(1, 3) == "../")
+            ) then
+                notify("Cannot paste a directory into itself", vim.log.levels.ERROR)
+                return
+            end
+        end
+    end
+
+    local ok, err
+
+    if clipboard.action == "cut" then
+        ok, err = uv.fs_rename(source, target)
+    else
+        ok, err = copy_recursive(source, target)
+    end
+
+    if not ok then
+        notify("Paste failed: " .. tostring(err), vim.log.levels.ERROR)
+        return
+    end
+
+    if clipboard.action == "cut" then
+        clipboard.path = nil
+        clipboard.action = nil
+    end
+
+    notify("Paste completed")
+    refresh()
+end
+
+-- Keymaps
+
+map("n", "<C-f>", function()
+    cmd(in_directory() and "b#" or "edit .")
+end, { desc = "Toggle directory browser" })
+
+map("n", "<leader>t", function()
+    if not require_directory() then
+        return
+    end
+
+    local path = entry_path()
+
+    if path then
+        cmd("tabedit " .. fn.fnameescape(path))
+    end
+end, { desc = "Open directory entry in new tab" })
+
+map("n", "<leader>A", create_entry, {
+    desc = "Create file or directory",
+})
+
+map("n", "<leader>R", rename_entry, {
+    desc = "Rename file or directory",
+})
+
+map("n", "<leader>D", delete_entry, {
+    desc = "Delete file or directory recursively",
+})
 
 map("n", "<leader>X", function()
-    if bo.filetype ~= "directory" then
-        return
-    end
-
-    local entry = fn.expand("<cfile>")
-    if entry == "" or entry == "." or entry == ".." then
-        return
-    end
-
-    clipboard = { fn.expand("%:p") .. "/" .. entry }
-    clipboard_action = "cut"
-
-    vim.notify("Cut: " .. entry)
+    set_clipboard("cut")
 end, { desc = "Cut file or directory" })
 
 map("n", "<leader>C", function()
-    if bo.filetype ~= "directory" then
-        return
-    end
-
-    local entry = fn.expand("<cfile>")
-    if entry == "" or entry == "." or entry == ".." then
-        return
-    end
-
-    clipboard = { fn.expand("%:p") .. "/" .. entry }
-    clipboard_action = "copy"
-
-    vim.notify("Copied: " .. entry)
+    set_clipboard("copy")
 end, { desc = "Copy file or directory" })
 
-map("n", "<leader>V", function()
-    if bo.filetype ~= "directory" then
-        return
-    end
-
-    if #clipboard == 0 then
-        vim.notify("Clipboard is empty", vim.log.levels.WARN)
-        return
-    end
-
-    local destination = fn.expand("%:p")
-
-    for _, source in ipairs(clipboard) do
-        source = vim.fs.normalize(source)
-
-        local name = fn.fnamemodify(source, ":t")
-        local target = vim.fs.joinpath(destination, name)
-
-        if fn.filereadable(target) == 1
-            or fn.isdirectory(target) == 1 then
-            vim.notify("Already exists: " .. name, vim.log.levels.ERROR)
-            return
-        end
-
-        local ok, err
-
-        if clipboard_action == "cut" then
-            ok, err = vim.uv.fs_rename(source, target)
-        else
-            local function copy_recursive(src, dst)
-                local stat = vim.uv.fs_stat(src)
-                if not stat then
-                    return false, "Source does not exist"
-                end
-
-                if stat.type == "directory" then
-                    fn.mkdir(dst, "p")
-
-                    for _, item in ipairs(fn.readdir(src)) do
-                        local success, message = copy_recursive(
-                            src .. "/" .. item,
-                            dst .. "/" .. item
-                        )
-                        if not success then
-                            return false, message
-                        end
-                    end
-                else
-                    local success, message = vim.uv.fs_copyfile(src, dst)
-                    if not success then
-                        return false, message
-                    end
-                end
-
-                return true
-            end
-
-            ok, err = copy_recursive(source, target)
-        end
-
-        if not ok then
-            vim.notify("Paste failed: " .. tostring(err), vim.log.levels.ERROR)
-            return
-        end
-    end
-
-    if clipboard_action == "cut" then
-        clipboard = {}
-        clipboard_action = nil
-    end
-
-    vim.notify("Paste completed")
-    cmd("edit " .. fn.fnameescape(destination))
-end, { desc = "Paste file or directory" })
+map("n", "<leader>V", paste_entry, {
+    desc = "Paste file or directory",
+})
 
