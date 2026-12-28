@@ -9,8 +9,9 @@ map("n", "<C-k>", "<C-w>k", opts)
 map("n", "<C-l>", "<C-w>l", opts)
 
 -- Save and Quit
-map("n", "<C-s>", "<cmd>write<CR>", opts)
-map("n", "<C-q>", "<cmd>quit<CR>", opts)
+map("n", "<leader>s", "<cmd>write<CR>", opts)
+map("n", "<leader>q", "<cmd>quit<CR>", opts)
+map("n", "<leader>Q", "<cmd>quit!<CR>", opts)
 
 -- Insert mode escape
 map("i", "jk", "<Esc>", opts)

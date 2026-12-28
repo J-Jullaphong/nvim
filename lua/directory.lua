@@ -323,11 +323,14 @@ end
 
 -- Keymaps
 
-map("n", "<C-f>", function()
+map("n", "<leader>e", function()
     cmd(in_directory() and "b#" or "edit .")
-end, { desc = "Toggle directory browser" })
+end, {
+    desc = "Toggle directory browser",
+    nowait = true
+})
 
-map("n", "<leader>t", function()
+map("n", "<leader>o", function()
     if not require_directory() then
         return
     end
@@ -337,7 +340,10 @@ map("n", "<leader>t", function()
     if path then
         cmd("tabedit " .. fn.fnameescape(path))
     end
-end, { desc = "Open directory entry in new tab" })
+end, {
+    desc = "Open directory entry in new tab",
+    nowait = true
+})
 
 map("n", "<leader>A", create_entry, {
     desc = "Create file or directory",
