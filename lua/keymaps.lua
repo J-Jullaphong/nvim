@@ -22,9 +22,6 @@ map("n", "<A-k>", "<cmd>move .-2<CR>==", opts)
 map("v", "<A-j>", ":move '>+1<CR>gv=gv", opts)
 map("v", "<A-k>", ":move '<-2<CR>gv=gv", opts)
 
--- File explorer
--- map("n", "<C-f>", "<cmd>Lex<CR>", opts)
-
 -- Terminal
 map("n", "<leader>th", "<cmd>split | terminal<CR>", opts)
 map("n", "<leader>tv", "<cmd>vsplit | terminal<CR>", opts)

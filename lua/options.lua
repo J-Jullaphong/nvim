@@ -49,12 +49,11 @@ opt.clipboard = "unnamedplus"
 opt.completeopt = { "menu", "menuone", "noselect" }
 opt.complete = ".,w,b"
 
--- Netrw
-g.netrw_liststyle = 3
-
 -- Syntax and filetypes
 cmd("syntax enable")
 cmd("filetype plugin indent on")
 
+-- Diff
 opt.diffopt:append("filler")
 opt.diffopt:append("linematch:60")
+
