@@ -9,27 +9,28 @@ local modes = {
     t = "TERMINAL",
 }
 
+local mode_colors = {
+    n = "StlNormal",
+    i = "StlInsert",
+    v = "StlVisual",
+    V = "StlVisual",
+    ["\22"] = "StlVisual",
+    R = "StlReplace",
+    c = "StlCommand",
+    t = "StlTerminal",
+}
+
 _G.statusline_mode = function()
     local mode = vim.fn.mode()
-    local colors = {
-        n = "StlNormal",
-        i = "StlInsert",
-        v = "StlVisual",
-        V = "StlVisual",
-        ["\22"] = "StlVisual",
-        R = "StlReplace",
-        c = "StlCommand",
-        t = "StlTerminal",
-    }
 
-    return "%#" .. (colors[mode] or "StlNormal") .. "# "
+    return "%#" .. (mode_colors[mode] or "StlNormal") .. "# "
         .. (modes[mode] or mode:upper()) .. " %*"
 end
 
 _G.statusline_git = function()
-    local branch = vim.b.git_branch
+    local branch = vim.g.git_branch
     return branch and ("%#StlGit# " .. branch .. " %*") or ""
 end
 
-vim.opt.statusline = "%{%v:lua.statusline_mode()%}%{%v:lua.statusline_git()%} %{expand('%:.')} %m%=%l:%c"
-
+vim.opt.statusline =
+    "%{%v:lua.statusline_mode()%}%{%v:lua.statusline_git()%} %{expand('%:.')} %m%=%l:%c"
