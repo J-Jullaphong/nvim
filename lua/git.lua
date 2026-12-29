@@ -42,16 +42,21 @@ local function watch_git_branch()
 
     update_git_branch()
 
-    local git_dir = fn.finddir(".git", fn.getcwd() .. ";")
-    if git_dir == "" then
+    local head = vim.trim(fn.system({
+        "git", "-C", fn.getcwd(),
+        "rev-parse", "--path-format=absolute", "--git-path", "HEAD",
+    }))
+
+    if vim.v.shell_error ~= 0 or head == "" then
         return
     end
 
     watcher = vim.uv.new_fs_event()
-
-    watcher:start(git_dir .. "/HEAD", {}, vim.schedule_wrap(function()
-        update_git_branch()
-    end))
+    watcher:start(
+        vim.fs.dirname(head),
+        {},
+        vim.schedule_wrap(update_git_branch)
+    )
 end
 
 api.nvim_create_autocmd({
@@ -116,35 +121,42 @@ api.nvim_create_user_command("GitBranch", function()
 end, { desc = "Checkout Git branch" })
 
 api.nvim_create_user_command("GitDiff", function()
-  local file = fn.expand("%:p")
-  local buf = api.nvim_get_current_buf()
-  local root = fn.systemlist({ "git", "rev-parse", "--show-toplevel" })[1]
-  local relative = vim.fs.relpath(root, file)
-  local head = fn.systemlist({ "git", "-C", root, "show", "HEAD:" .. relative })
+    local file = fn.expand("%:p")
+    local buf = api.nvim_get_current_buf()
+    local root = fn.systemlist({ "git", "rev-parse", "--show-toplevel" })[1]
 
-  if vim.v.shell_error ~= 0 then
-    return vim.notify("File not in HEAD", vim.log.levels.ERROR)
-  end
+    if vim.v.shell_error ~= 0 or not root then
+        return vim.notify("Not inside a Git repository", vim.log.levels.ERROR)
+    end
 
-  cmd("tab split | rightbelow vsplit")
+    local relative = vim.fs.relpath(root, file)
+    local head = fn.systemlist({
+        "git", "-C", root, "show", "HEAD:" .. relative,
+    })
 
-  local diff = api.nvim_create_buf(false, true)
-  api.nvim_buf_set_lines(diff, 0, -1, false, head)
+    if vim.v.shell_error ~= 0 then
+        return vim.notify("File not in HEAD", vim.log.levels.ERROR)
+    end
 
-  bo[diff].buftype = "nofile"
-  bo[diff].bufhidden = "wipe"
-  bo[diff].modifiable = false
-  bo[diff].readonly = true
-  bo[diff].filetype = bo[buf].filetype
+    cmd("tab split | rightbelow vsplit")
 
-  api.nvim_win_set_buf(0, buf)
+    local diff = api.nvim_create_buf(false, true)
+    api.nvim_buf_set_lines(diff, 0, -1, false, head)
 
-  cmd("wincmd l")
-  api.nvim_win_set_buf(0, diff)
+    bo[diff].buftype = "nofile"
+    bo[diff].bufhidden = "wipe"
+    bo[diff].modifiable = false
+    bo[diff].readonly = true
+    bo[diff].filetype = bo[buf].filetype
 
-  cmd("windo diffthis")
-  cmd("windo set scrollbind cursorbind")
-  cmd("diffupdate")
+    api.nvim_win_set_buf(0, buf)
+
+    cmd("wincmd l")
+    api.nvim_win_set_buf(0, diff)
+
+    cmd("windo diffthis")
+    cmd("windo set scrollbind cursorbind")
+    cmd("diffupdate")
 end, { desc = "Compare current file with Git HEAD" })
 
 -- Keymaps
