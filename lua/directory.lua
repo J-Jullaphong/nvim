@@ -337,7 +337,7 @@ end
 api.nvim_create_autocmd("User", {
   pattern = "DirReadPost",
   callback = function()
-    local path = fn.expand("%:p")
+    local path = fn.fnamemodify(fn.expand("%:p"), ":~")
 
     api.nvim_buf_set_lines(0, 0, 0, false, {
       path,
