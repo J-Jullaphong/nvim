@@ -37,7 +37,8 @@ map("n", "<A-Left>", "<cmd>vertical resize -2<CR>", opts)
 map("n", "<A-Right>", "<cmd>vertical resize +2<CR>", opts)
 
 -- Search
-map("n", "<leader>ff", "<cmd>Search<CR>", opts)
+map("n", "<leader>fg", "<cmd>Search<CR>", opts)
+map("n", "<leader>ff", "<cmd>Find<CR>", opts)
 map("n", "<Esc>", "<cmd>nohlsearch<CR>", opts)
 
 -- Editing

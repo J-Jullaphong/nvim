@@ -19,6 +19,7 @@ opt.ignorecase = true
 opt.smartcase = true
 opt.incsearch = true
 opt.hlsearch = true
+opt.grepprg = "rg --vimgrep --smart-case"
 
 -- UI
 opt.termguicolors = true
@@ -30,6 +31,7 @@ opt.scrolloff = 8
 opt.sidescrolloff = 8
 opt.showmode = false
 opt.laststatus = 3
+opt.switchbuf = "vsplit"
 opt.splitright = true
 opt.splitbelow = true
 
