@@ -16,6 +16,11 @@ local function in_directory()
     return bo.filetype == "directory"
 end
 
+local function is_directory(path)
+    local stat = uv.fs_lstat(path)
+    return stat ~= nil and stat.type == "directory"
+end
+
 local function current_dir()
     return fn.expand("%:p")
 end
@@ -35,7 +40,7 @@ local function join(...)
 end
 
 local function exists(path)
-    return uv.fs_stat(path) ~= nil
+    return uv.fs_lstat(path) ~= nil
 end
 
 local function refresh()
@@ -47,14 +52,6 @@ end
 
 local function notify(message, level)
     vim.notify(message, level or vim.log.levels.INFO)
-end
-
-local function require_directory()
-    if in_directory() then
-        return true
-    end
-
-    return false
 end
 
 local function entry_path()
@@ -70,10 +67,20 @@ end
 -- Filesystem operations
 
 local function copy_recursive(source, destination)
-    local stat = uv.fs_stat(source)
+    local stat = uv.fs_lstat(source)
 
     if not stat then
         return false, "Source does not exist"
+    end
+
+    if stat.type == "link" then
+        local target, err = uv.fs_readlink(source)
+
+        if not target then
+            return false, err
+        end
+
+        return uv.fs_symlink(target, destination)
     end
 
     if stat.type == "directory" then
@@ -105,7 +112,7 @@ local function copy_recursive(source, destination)
 end
 
 local function create_entry()
-    if not require_directory() then
+    if not in_directory() then
         return
     end
 
@@ -116,7 +123,7 @@ local function create_entry()
     if entry then
         local target = join(dir, entry)
 
-        if fn.isdirectory(target) == 1 then
+        if is_directory(target) then
             parent = target
         end
     end
@@ -156,7 +163,7 @@ local function create_entry()
 end
 
 local function rename_entry()
-    if not require_directory() then
+    if not in_directory() then
         return
     end
 
@@ -191,7 +198,7 @@ local function rename_entry()
 end
 
 local function delete_entry()
-    if not require_directory() then
+    if not in_directory() then
         return
     end
 
@@ -202,7 +209,7 @@ local function delete_entry()
     end
 
     local entry = current_entry()
-    local is_dir = fn.isdirectory(path) == 1
+    local is_dir = is_directory(path)
 
     local message = is_dir
         and ("Recursively delete '%s' and all its contents?"):format(entry)
@@ -223,7 +230,7 @@ local function delete_entry()
 end
 
 local function set_clipboard(action)
-    if not require_directory() then
+    if not in_directory() then
         return
     end
 
@@ -265,7 +272,7 @@ local function unique_destination(destination, name)
 end
 
 local function paste_entry()
-    if not require_directory() then
+    if not in_directory() then
         return
     end
 
@@ -278,11 +285,16 @@ local function paste_entry()
 
     source = vim.fs.normalize(source)
 
+    if not exists(source) then
+        notify("Clipboard source no longer exists", vim.log.levels.ERROR)
+        return
+    end
+
     local destination = current_dir()
     local name = fn.fnamemodify(source, ":t")
     local target = unique_destination(destination, name)
 
-    if fn.isdirectory(source) == 1 then
+    if is_directory(source) then
         local source_real = uv.fs_realpath(source)
         local destination_real = uv.fs_realpath(destination)
 
@@ -321,6 +333,23 @@ local function paste_entry()
     refresh()
 end
 
+-- Autocmds
+api.nvim_create_autocmd("User", {
+  pattern = "DirReadPost",
+  callback = function()
+    local path = fn.expand("%:p")
+
+    api.nvim_buf_set_lines(0, 0, 0, false, {
+      path,
+      string.rep("-", #path),
+      "",
+    })
+
+    api.nvim_buf_add_highlight(0, -1, "Comment", 0, 0, -1)
+    api.nvim_buf_add_highlight(0, -1, "NonText", 1, 0, -1)
+  end,
+})
+
 -- Keymaps
 
 map("n", "<leader>e", function()
@@ -331,7 +360,7 @@ end, {
 })
 
 map("n", "<leader>o", function()
-    if not require_directory() then
+    if not in_directory() then
         return
     end
 

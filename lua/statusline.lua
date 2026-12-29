@@ -34,3 +34,4 @@ end
 
 vim.opt.statusline =
     "%{%v:lua.statusline_mode()%}%{%v:lua.statusline_git()%} %{expand('%:.')} %m%=%l:%c"
+

@@ -6,10 +6,6 @@ local cmd = vim.cmd
 g.mapleader = " "
 g.maplocalleader = " "
 
--- Line numbers
-opt.number = true
-opt.relativenumber = true
-
 -- Indentation
 opt.tabstop = 4
 opt.shiftwidth = 4
@@ -26,6 +22,7 @@ opt.hlsearch = true
 
 -- UI
 opt.termguicolors = true
+opt.number = true
 opt.signcolumn = "yes"
 opt.cursorline = true
 opt.wrap = false
@@ -46,6 +43,7 @@ opt.backspace = "indent,eol,start"
 -- Editing
 opt.mouse = "a"
 opt.clipboard = "unnamedplus"
+opt.autocomplete = true
 opt.completeopt = { "menu", "menuone", "noselect" }
 opt.complete = ".,w,b"
 

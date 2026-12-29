@@ -4,10 +4,6 @@ vim.api.nvim_create_user_command("Search", function()
             return
         end
 
-        for _, win in ipairs(vim.api.nvim_list_wins()) do
-            local buf = vim.api.nvim_win_get_buf(win)
-        end
-
         vim.cmd("silent grep! " .. vim.fn.shellescape(query))
         vim.cmd("topleft vertical copen")
         vim.cmd("vertical resize " .. math.floor(vim.o.columns / 2))

@@ -84,6 +84,8 @@ local groups = {
   TabLineFill = { bg = c.crust },
   TabLineSel = { fg = c.text, bg = c.surface0, bold = true },
 
+  Directory = { fg = c.blue, bold = true },
+
   -- Syntax
   Comment = { fg = c.overlay2, italic = true },
   Constant = { fg = c.peach },

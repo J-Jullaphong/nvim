@@ -9,22 +9,26 @@ local watcher
 -- Helpers
 
 local function update_git_branch()
-    local head = fn.findfile(".git/HEAD", fn.getcwd() .. ";") if head == "" then
-        vim.g.git_branch = nil
-        return
+    vim.g.git_branch = nil
+
+    local head = vim.trim(fn.system({
+        "git", "-C", fn.getcwd(),
+        "rev-parse", "--path-format=absolute", "--git-path", "HEAD",
+    }))
+
+    if vim.v.shell_error == 0 and head ~= "" then
+        local file = io.open(head, "r")
+
+        if file then
+            local content = file:read("*l")
+            file:close()
+
+            vim.g.git_branch = content and (
+                content:match("ref: refs/heads/(.+)")
+                or content:sub(1, 7)
+            ) or nil
+        end
     end
-
-    local file = io.open(head, "r")
-    if not file then
-        vim.g.git_branch = nil
-        return
-    end
-
-    local content = file:read("*l")
-    file:close()
-
-    vim.g.git_branch = content and content:match("ref: refs/heads/(.+)") or
-        (content and content:sub(1, 7) or nil)
 
     cmd("redrawstatus")
 end
