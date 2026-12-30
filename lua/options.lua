@@ -36,6 +36,8 @@ opt.splitright = true
 opt.splitbelow = true
 
 -- Files
+opt.title = true
+opt.confirm = true
 opt.swapfile = false
 opt.backup = false
 opt.undofile = true
@@ -48,12 +50,4 @@ opt.clipboard = "unnamedplus"
 opt.autocomplete = true
 opt.completeopt = { "menu", "menuone", "noselect" }
 opt.complete = ".,w,b"
-
--- Syntax and filetypes
-cmd("syntax enable")
-cmd("filetype plugin indent on")
-
--- Diff
-opt.diffopt:append("filler")
-opt.diffopt:append("linematch:60")
 
