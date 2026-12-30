@@ -9,6 +9,8 @@ local clipboard = {
     path = nil,
     action = nil,
 }
+local tree_ns = api.nvim_create_namespace("dir_tree")
+local expanded = {}
 
 -- Helpers
 
@@ -64,6 +66,24 @@ local function entry_path()
     return join(current_dir(), entry)
 end
 
+local function target_dir()
+    local path = entry_path()
+
+    if not path or not exists(path) then
+        return current_dir()
+    end
+
+    return is_directory(path) and path or fn.fnamemodify(path, ":h")
+end
+
+local function reveal(dir)
+    dir = vim.fs.normalize(dir)
+
+    if dir ~= vim.fs.normalize(current_dir()) then
+        expanded[dir] = true
+    end
+end
+
 -- Filesystem operations
 
 local function copy_recursive(source, destination)
@@ -116,18 +136,7 @@ local function create_entry()
         return
     end
 
-    local dir = current_dir()
-    local parent = dir
-    local entry = current_entry()
-
-    if entry then
-        local target = join(dir, entry)
-
-        if is_directory(target) then
-            parent = target
-        end
-    end
-
+    local parent = target_dir()
     local name = fn.input("Create file/directory: ")
 
     if name == "" then
@@ -135,6 +144,11 @@ local function create_entry()
     end
 
     local path = join(parent, name)
+
+    if exists((path:gsub("/$", ""))) then
+        notify("Already exists", vim.log.levels.ERROR)
+        return
+    end
 
     if name:sub(-1) == "/" then
         local ok, err = fn.mkdir(path, "p")
@@ -159,6 +173,7 @@ local function create_entry()
         end
     end
 
+    reveal(parent)
     refresh()
 end
 
@@ -173,14 +188,14 @@ local function rename_entry()
         return
     end
 
-    local entry = current_entry()
+    local entry = fn.fnamemodify(source, ":t")
     local name = fn.input("Rename to: ", entry)
 
     if name == "" or name == entry then
         return
     end
 
-    local destination = join(current_dir(), name)
+    local destination = join(fn.fnamemodify(source, ":h"), name)
 
     if exists(destination) then
         notify("Destination already exists", vim.log.levels.ERROR)
@@ -290,24 +305,25 @@ local function paste_entry()
         return
     end
 
-    local destination = current_dir()
+    local destination = target_dir()
     local name = fn.fnamemodify(source, ":t")
     local target = unique_destination(destination, name)
+
+    if clipboard.action == "cut"
+        and vim.fs.dirname(source) == vim.fs.normalize(destination)
+    then
+        return
+    end
 
     if is_directory(source) then
         local source_real = uv.fs_realpath(source)
         local destination_real = uv.fs_realpath(destination)
 
-        if source_real and destination_real then
-            local relative = vim.fs.relpath(source_real, destination_real)
-
-            if relative == "." or (
-                relative
-                and (relative == ".." or relative:sub(1, 3) == "../")
-            ) then
-                notify("Cannot paste a directory into itself", vim.log.levels.ERROR)
-                return
-            end
+        if source_real and destination_real
+            and vim.fs.relpath(source_real, destination_real)
+        then
+            notify("Cannot paste a directory into itself", vim.log.levels.ERROR)
+            return
         end
     end
 
@@ -330,24 +346,79 @@ local function paste_entry()
     end
 
     notify("Paste completed")
+    reveal(destination)
     refresh()
+end
+
+local function walk(root, entry, lines)
+    table.insert(lines, entry)
+    local path = vim.fs.normalize(join(root, entry))
+    if not (expanded[path] and is_directory(path)) then return end
+
+    local kids = {}
+    for name, kind in vim.fs.dir(path) do
+        table.insert(kids, kind == "directory" and name .. "/" or name)
+    end
+    table.sort(kids, function(a, b)
+        local dir = a:sub(-1) == "/"
+        if dir ~= (b:sub(-1) == "/") then return dir end
+        return a < b
+    end)
+
+    for _, kid in ipairs(kids) do walk(root, entry .. kid, lines) end
+end
+
+local function toggle_expand()
+    local path, line = entry_path(), fn.getline(".")
+    if not path or not is_directory(path) then return end
+
+    path = vim.fs.normalize(path)
+    expanded[path] = not expanded[path] or nil
+    api.nvim_feedkeys(vim.keycode("<Plug>(nvim-dir-reload)"), "mx", false)
+    fn.search([[\V\^]] .. fn.escape(line, "\\") .. [[\$]], "cw")
 end
 
 -- Autocmds
 api.nvim_create_autocmd("User", {
-  pattern = "DirReadPost",
-  callback = function()
-    local path = fn.fnamemodify(fn.expand("%:p"), ":~")
+    pattern = "DirReadPost",
+    callback = function(args)
+        local buf, lines = args.buf, {}
+        local root = api.nvim_buf_get_name(buf)
+        for _, entry in ipairs(api.nvim_buf_get_lines(buf, 0, -1, true)) do
+            if entry ~= "" then walk(root, entry, lines) end
+        end
 
-    api.nvim_buf_set_lines(0, 0, 0, false, {
-      path,
-      string.rep("-", #path),
-      "",
-    })
+        api.nvim_buf_clear_namespace(buf, tree_ns, 0, -1)
+        api.nvim_buf_set_lines(buf, 0, -1, true, lines)
 
-    api.nvim_buf_add_highlight(0, -1, "Comment", 0, 0, -1)
-    api.nvim_buf_add_highlight(0, -1, "NonText", 1, 0, -1)
-  end,
+        local function mark(row, col, opts)
+            api.nvim_buf_set_extmark(buf, tree_ns, row, col, opts)
+        end
+
+        for i, line in ipairs(lines) do
+            local parent = line:match("^(.*/)[^/]") or ""
+            local level = select(2, parent:gsub("/", ""))
+            if level > 0 then
+                mark(i - 1, 0, { end_col = #parent, conceal = "" })
+                mark(i - 1, #parent, {
+                    virt_text = { { ("|    "):rep(level - 1) .. "|--- ", "NonText" } },
+                    virt_text_pos = "inline",
+                })
+            end
+            if line:sub(-1) == "/" then
+                mark(i - 1, #line - 1, { end_col = #line, conceal = "" })
+            end
+        end
+
+        local title = fn.fnamemodify(root, ":~")
+        api.nvim_buf_set_lines(buf, 0, 0, false, { title, ("-"):rep(fn.strdisplaywidth(title)), "" })
+        api.nvim_buf_add_highlight(buf, -1, "Comment", 0, 0, -1)
+        api.nvim_buf_add_highlight(buf, -1, "NonText", 1, 0, -1)
+
+        vim.wo[0][0].conceallevel = 2
+        vim.wo[0][0].concealcursor = "nvic"
+        map("n", "<Tab>", toggle_expand, { buffer = buf })
+    end,
 })
 
 -- Keymaps
