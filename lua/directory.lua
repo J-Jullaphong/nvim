@@ -46,10 +46,15 @@ local function exists(path)
 end
 
 local function refresh()
-    local dir = current_dir()
+    local reload = vim.keycode("<Plug>(nvim-dir-reload)")
 
-    vim.cmd.bwipeout({ bang = true })
-    vim.cmd.edit(vim.fn.fnameescape(dir))
+    for _, win in ipairs(api.nvim_tabpage_list_wins(0)) do
+        api.nvim_win_call(win, function()
+            if in_directory() and uv.fs_stat(api.nvim_buf_get_name(0)) then
+                api.nvim_feedkeys(reload, "mx", false)
+            end
+        end)
+    end
 end
 
 local function notify(message, level)
