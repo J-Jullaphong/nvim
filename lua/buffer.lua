@@ -5,7 +5,6 @@ local cmd = vim.cmd
 local map = vim.keymap.set
 
 local picker = nil
-local entries = {}
 
 local buffer_ns = api.nvim_create_namespace("buffer_list")
 
@@ -68,14 +67,12 @@ local function render()
     end
 
     local lines = {}
-    entries = {}
 
     for _, buf in ipairs(listed_buffers()) do
         local name = buffer_name(buf)
         local modified = vim.bo[buf].modified and " [+]" or ""
 
         table.insert(lines, ("[%d] %s%s"):format(buf, name, modified))
-        entries[#lines + 3] = buf
     end
 
     if #lines == 0 then
