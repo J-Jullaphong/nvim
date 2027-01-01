@@ -55,10 +55,6 @@ local function buffer_name(buf)
     return fn.fnamemodify(name, ":~:.")
 end
 
-local function notify(message, level)
-    vim.notify(message, level or vim.log.levels.INFO)
-end
-
 -- Rendering
 
 local function render()
@@ -90,8 +86,8 @@ local function render()
 
     api.nvim_buf_clear_namespace(picker, buffer_ns, 0, -1)
 
-    api.nvim_buf_add_highlight(picker, -1, "Comment", 0, 0, -1)
-    api.nvim_buf_add_highlight(picker, -1, "NonText", 1, 0, -1)
+    api.nvim_buf_set_extmark(picker, buffer_ns, 0, 0, { end_col = #title, hl_group = "Comment" })
+    api.nvim_buf_set_extmark(picker, buffer_ns, 1, 0, { end_col = #title, hl_group = "NonText" })
 
     vim.bo[picker].modifiable = false
 
@@ -149,6 +145,12 @@ end
 -- Buffer listing
 
 local function open_list()
+    if picker and api.nvim_buf_is_valid(picker) and
+        not api.nvim_buf_is_loaded(picker) then
+            api.nvim_buf_delete(picker, { force = true })
+            picker = nil
+    end
+
     if picker and api.nvim_buf_is_valid(picker) then
         for _, win in ipairs(api.nvim_list_wins()) do
             if api.nvim_win_get_buf(win) == picker then
@@ -175,7 +177,6 @@ local function open_list()
     vim.bo[picker].modifiable = true
     vim.bo[picker].readonly = false
     vim.bo[picker].filetype = "buffer"
-    vim.b[picker].buffer_list = true
 
     map("n", "<CR>", function()
         open_entry()
@@ -231,24 +232,22 @@ local group = api.nvim_create_augroup("BufferList", {
     clear = true,
 })
 
-api.nvim_create_autocmd("User", {
-    pattern = "BufferReadPost",
-    callback = function(args)
-        if args.buf ~= picker then
-            return
-        end
-
-        render()
-    end,
-})
-
 api.nvim_create_autocmd({
     "BufAdd",
     "BufDelete",
     "BufWipeout",
     "BufFilePost",
+    "BufEnter",
 }, {
     group = group,
+    callback = function()
+        vim.schedule(refresh)
+    end,
+})
+
+api.nvim_create_autocmd("OptionSet", {
+    group = group,
+    pattern = "modified",
     callback = function()
         vim.schedule(refresh)
     end,
