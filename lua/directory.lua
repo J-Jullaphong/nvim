@@ -417,7 +417,6 @@ api.nvim_create_autocmd("User", {
 
         local title = fn.fnamemodify(root, ":~")
         api.nvim_buf_set_lines(buf, 0, 0, false, { title, ("-"):rep(fn.strdisplaywidth(title)), "" })
-        mark(0, 0, { end_col = #title, hl_group = "Comment" })
         mark(1, 0, { end_col = fn.strdisplaywidth(title), hl_group = "NonText" })
 
         vim.wo[0][0].conceallevel = 2
