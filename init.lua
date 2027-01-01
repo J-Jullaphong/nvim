@@ -6,5 +6,6 @@ require("commands")
 require("keymaps")
 require("statusline")
 require("directory")
+require("buffer")
 require("git")
 

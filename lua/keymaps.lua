@@ -29,7 +29,6 @@ map("n", "<leader>tv", "<cmd>vsplit | terminal<CR>", opts)
 map("t", "<Esc><Esc>", "<C-\\><C-n>", opts)
 
 -- Buffers and Tabs
-map("n", "<leader>bl", "<cmd>buffers<CR>", opts)
 map("n", "<leader>bc", "<cmd>%bdelete<CR>", opts)
 map("n", "<leader>bd", "<cmd>bdelete<CR>", opts)
 map("n", "<leader>bn", "<cmd>bnext<CR>", opts)

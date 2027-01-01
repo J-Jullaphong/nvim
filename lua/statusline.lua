@@ -32,6 +32,6 @@ _G.statusline_git = function()
     return branch and ("%#StlGit# " .. branch .. " %*") or ""
 end
 
-vim.opt.statusline =
+vim.o.statusline =
     "%{%v:lua.statusline_mode()%}%{%v:lua.statusline_git()%} %{expand('%:.')} %m%=%l:%c"
 

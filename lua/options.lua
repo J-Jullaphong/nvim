@@ -1,53 +1,52 @@
-local opt = vim.opt
+local o = vim.o
 local g = vim.g
-local cmd = vim.cmd
 
 -- Leader key
 g.mapleader = " "
 g.maplocalleader = " "
 
 -- Indentation
-opt.tabstop = 4
-opt.shiftwidth = 4
-opt.softtabstop = 4
-opt.expandtab = true
-opt.autoindent = true
-opt.smartindent = true
+o.tabstop = 4
+o.shiftwidth = 4
+o.softtabstop = 4
+o.expandtab = true
+o.autoindent = true
+o.smartindent = true
 
 -- Search
-opt.ignorecase = true
-opt.smartcase = true
-opt.incsearch = true
-opt.hlsearch = true
-opt.grepprg = "rg --vimgrep --smart-case"
+o.ignorecase = true
+o.smartcase = true
+o.incsearch = true
+o.hlsearch = true
+o.grepprg = "rg --vimgrep --smart-case"
 
 -- UI
-opt.termguicolors = true
-opt.number = true
-opt.signcolumn = "yes"
-opt.cursorline = true
-opt.wrap = false
-opt.scrolloff = 8
-opt.sidescrolloff = 8
-opt.showmode = false
-opt.laststatus = 3
-opt.switchbuf = "vsplit"
-opt.splitright = true
-opt.splitbelow = true
+o.termguicolors = true
+o.number = true
+o.signcolumn = "yes"
+o.cursorline = true
+o.wrap = false
+o.scrolloff = 8
+o.sidescrolloff = 8
+o.showmode = false
+o.laststatus = 3
+o.switchbuf = "vsplit"
+o.splitright = true
+o.splitbelow = true
 
 -- Files
-opt.title = true
-opt.confirm = true
-opt.swapfile = false
-opt.backup = false
-opt.undofile = true
-opt.undolevels = 10000
-opt.backspace = "indent,eol,start"
+o.title = true
+o.confirm = true
+o.swapfile = false
+o.backup = false
+o.undofile = true
+o.undolevels = 10000
+o.backspace = "indent,eol,start"
 
 -- Editing
-opt.mouse = "a"
-opt.clipboard = "unnamedplus"
-opt.autocomplete = true
-opt.completeopt = { "menu", "menuone", "noselect" }
-opt.complete = ".,w,b"
+o.mouse = "a"
+o.clipboard = "unnamedplus"
+o.autocomplete = true
+o.completeopt = "menu,menuone,noselect"
+o.complete = ".,w,b"
 
