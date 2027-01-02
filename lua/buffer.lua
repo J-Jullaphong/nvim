@@ -85,7 +85,7 @@ local function render()
     api.nvim_buf_set_lines(picker, 0, -1, false, lines)
 
     api.nvim_buf_clear_namespace(picker, buffer_ns, 0, -1)
-   api.nvim_buf_set_extmark(picker, buffer_ns, 0, 0, { end_col = #title, hl_group = "Directory" })
+    api.nvim_buf_set_extmark(picker, buffer_ns, 0, 0, { end_col = #title, hl_group = "Directory" })
     api.nvim_buf_set_extmark(picker, buffer_ns, 1, 0, { end_col = #title, hl_group = "NonText" })
 
     vim.bo[picker].modifiable = false

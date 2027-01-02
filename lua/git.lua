@@ -191,31 +191,239 @@ end, {
 })
 
 api.nvim_create_user_command("GitStatus", function()
+    local root = fn.systemlist({
+        "git", "rev-parse", "--show-toplevel",
+    })[1]
+
+    if vim.v.shell_error ~= 0 or not root then
+        return vim.notify(
+            "Not inside a Git repository",
+            vim.log.levels.ERROR
+        )
+    end
+
+    local buf = fn.bufnr("Git Status")
+    local buffer_ns = api.nvim_create_namespace("git_status")
+    local file_rows = {}
+
+    local function git(args, callback)
+        local command = { "git", "-C", root }
+        vim.list_extend(command, args)
+
+        vim.system(command, {}, function(result)
+            vim.schedule(function()
+                if result.code ~= 0 then
+                    vim.notify(
+                        result.stderr ~= "" and result.stderr
+                            or "Git command failed",
+                        vim.log.levels.ERROR
+                    )
+                    return
+                end
+
+                if callback then
+                    callback()
+                end
+            end)
+        end)
+    end
+
     local function refresh()
-        local status = fn.systemlist({ "git", "status" })
+        local result = fn.systemlist({
+            "git", "-C", root,
+            "status", "--porcelain=v1",
+            "--untracked-files=all",
+        })
 
         if vim.v.shell_error ~= 0 then
-            return vim.notify("Unable to retrieve Git status", vim.log.levels.ERROR)
+            return vim.notify(
+                "Unable to retrieve Git status",
+                vim.log.levels.ERROR
+            )
         end
 
-        local buf = fn.bufnr("Git Status")
+        local staged = {}
+        local unstaged = {}
 
-        if buf == -1 then
-            return open_git_buffer("Git Status", status)
+        file_rows = {}
+
+        for _, entry in ipairs(result) do
+            local index = entry:sub(1, 1)
+            local working = entry:sub(2, 2)
+            local file = entry:sub(4)
+
+            if index ~= " " and index ~= "?" then
+                table.insert(staged, file)
+            end
+
+            if working ~= " " or index == "?" then
+                table.insert(unstaged, file)
+            end
         end
 
-        bo[buf].readonly = false
-        bo[buf].modifiable = true
+        local lines = {}
 
-        api.nvim_buf_set_lines(buf, 0, -1, false, status)
+        local function add_section(title, files, is_staged)
+            local title_row = #lines
 
-        bo[buf].modifiable = false
-        bo[buf].readonly = true
+            table.insert(lines, title)
+            table.insert(lines, ("-"):rep(fn.strdisplaywidth(title)))
+            table.insert(lines, "")
+
+            for _, file in ipairs(files) do
+                table.insert(lines, "  " .. file)
+
+                file_rows[#lines] = {
+                    path = file,
+                    staged = is_staged,
+                }
+            end
+
+            if #files == 0 then
+                table.insert(lines, "  (none)")
+            end
+
+            table.insert(lines, "")
+
+            return {
+                title_row = title_row,
+                title = title,
+            }
+        end
+
+        local sections = {
+            add_section("Changes to be committed:", staged, true),
+            add_section("Changes not staged for commit:", unstaged, false),
+        }
+
+        if buf == -1 or not api.nvim_buf_is_valid(buf) then
+            buf = open_git_buffer("Git Status", lines)
+        else
+            bo[buf].readonly = false
+            bo[buf].modifiable = true
+
+            api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+
+            bo[buf].modifiable = false
+            bo[buf].readonly = true
+        end
+
+        api.nvim_buf_clear_namespace(buf, buffer_ns, 0, -1)
+
+        for _, section in ipairs(sections) do
+            api.nvim_buf_set_extmark(
+                buf,
+                buffer_ns,
+                section.title_row,
+                0,
+                {
+                    end_col = #section.title,
+                    hl_group = "Directory",
+                }
+            )
+
+            api.nvim_buf_set_extmark(
+                buf,
+                buffer_ns,
+                section.title_row + 1,
+                0,
+                {
+                    end_col = fn.strdisplaywidth(section.title),
+                    hl_group = "NonText",
+                }
+            )
+        end
+    end
+
+    local function get_current_file()
+        local row = api.nvim_win_get_cursor(0)[1]
+        return file_rows[row]
+    end
+
+    local function stage()
+        local item = get_current_file()
+
+        if not item then
+            return
+        end
+
+        if item.staged then
+            return vim.notify("File is already staged")
+        end
+
+        git({ "add", "--", item.path }, function()
+            refresh()
+            vim.notify("Staged: " .. item.path)
+        end)
+    end
+
+    local function unstage()
+        local item = get_current_file()
+
+        if not item then
+            return
+        end
+
+        if not item.staged then
+            return vim.notify("File is not staged")
+        end
+
+        git({
+            "restore", "--staged", "--", item.path,
+        }, function()
+            refresh()
+            vim.notify("Unstaged: " .. item.path)
+        end)
+    end
+
+    local function stage_all()
+        git({ "add", "." }, function()
+            refresh()
+            vim.notify("All changes staged")
+        end)
+    end
+
+    local function commit()
+        vim.ui.input({
+            prompt = "Commit message: ",
+        }, function(message)
+            if not message or message == "" then
+                return
+            end
+
+            git({ "commit", "-m", message }, function()
+                refresh()
+
+                if watch_git_branch then
+                    watch_git_branch()
+                end
+
+                vim.notify("Commit successful")
+            end)
+        end)
     end
 
     refresh()
 
-    local buf = fn.bufnr("Git Status")
+    map("n", "a", stage, {
+        buffer = buf,
+        desc = "Stage file",
+    })
+
+    map("n", "u", unstage, {
+        buffer = buf,
+        desc = "Unstage file",
+    })
+
+    map("n", "<leader>a", stage_all, {
+        buffer = buf,
+        desc = "Stage all changes",
+    })
+
+    map("n", "<leader>gc", commit, {
+        buffer = buf,
+        desc = "Git commit",
+    })
 
     map("n", "r", refresh, {
         buffer = buf,
@@ -227,7 +435,7 @@ api.nvim_create_user_command("GitStatus", function()
         desc = "Close Git status",
     })
 end, {
-    desc = "Show Git status",
+    desc = "Git status",
 })
 
 api.nvim_create_user_command("GitDiff", function()
