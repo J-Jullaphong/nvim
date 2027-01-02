@@ -11,13 +11,12 @@ local watcher
 local function open_git_buffer(name, lines, filetype)
     local buf = fn.bufnr(name)
 
-    if buf == -1 then
+    if buf == -1 or not api.nvim_buf_is_valid(buf) then
         buf = api.nvim_create_buf(false, true)
         api.nvim_buf_set_name(buf, name)
     end
 
-    cmd("tabnew")
-    api.nvim_win_set_buf(0, buf)
+    cmd("tab sbuffer " .. buf)
 
     bo[buf].buftype = "nofile"
     bo[buf].bufhidden = "hide"
@@ -253,15 +252,53 @@ api.nvim_create_user_command("GitStatus", function()
             local file = entry:sub(4)
 
             if index ~= " " and index ~= "?" then
-                table.insert(staged, file)
+                table.insert(staged, {
+                    path = file,
+                    status = index,
+                })
             end
 
             if working ~= " " or index == "?" then
-                table.insert(unstaged, file)
+                table.insert(unstaged, {
+                    path = file,
+                    status = working == "?" and "?" or working,
+                })
             end
         end
 
-        local lines = {}
+        local branch = fn.systemlist({
+            "git", "-C", root,
+            "branch", "--show-current",
+        })[1]
+
+        local upstream = fn.systemlist({
+            "git", "-C", root,
+            "rev-parse", "--abbrev-ref", "@{upstream}",
+        })[1]
+
+        local ahead, behind = 0, 0
+
+        if vim.v.shell_error == 0 and upstream then
+            local counts = fn.systemlist({
+                "git", "-C", root,
+                "rev-list", "--left-right", "--count",
+                "HEAD...@{upstream}",
+            })[1]
+
+            if counts then
+                ahead, behind = counts:match("(%d+)%s+(%d+)")
+                ahead = tonumber(ahead) or 0
+                behind = tonumber(behind) or 0
+            end
+        end
+
+        local lines = {
+            "Branch: " .. (branch ~= "" and branch or "(detached)"),
+            "Remote: " .. (upstream or "(no upstream)"),
+            "Ahead:  " .. ahead,
+            "Behind: " .. behind,
+            "",
+        }
 
         local function add_section(title, files, is_staged)
             local title_row = #lines
@@ -270,11 +307,14 @@ api.nvim_create_user_command("GitStatus", function()
             table.insert(lines, ("-"):rep(fn.strdisplaywidth(title)))
             table.insert(lines, "")
 
-            for _, file in ipairs(files) do
-                table.insert(lines, "  " .. file)
+            for _, item in ipairs(files) do
+                table.insert(
+                    lines,
+                    string.format("  [%s] %s", item.status, item.path)
+                )
 
                 file_rows[#lines] = {
-                    path = file,
+                    path = item.path,
                     staged = is_staged,
                 }
             end
@@ -403,7 +443,26 @@ api.nvim_create_user_command("GitStatus", function()
         end)
     end
 
+    local function pull()
+        git({ "pull", "--ff-only" }, function()
+            refresh()
+            watch_git_branch()
+            vim.notify("Git pull successful")
+        end)
+    end
+
+    local function push()
+        git({ "push" }, function()
+            refresh()
+            vim.notify("Git push successful")
+        end)
+    end
+
     refresh()
+
+    if fn.bufwinnr(buf) == -1 then
+        cmd("tab sbuffer " .. buf)
+    end
 
     map("n", "a", stage, {
         buffer = buf,
@@ -425,6 +484,16 @@ api.nvim_create_user_command("GitStatus", function()
         desc = "Git commit",
     })
 
+    map("n", "<leader>gp", pull, {
+        buffer = buf,
+        desc = "Git pull",
+    })
+
+    map("n", "<leader>gP", push, {
+        buffer = buf,
+        desc = "Git push",
+    })
+
     map("n", "r", refresh, {
         buffer = buf,
         desc = "Refresh Git status",
@@ -435,7 +504,7 @@ api.nvim_create_user_command("GitStatus", function()
         desc = "Close Git status",
     })
 end, {
-    desc = "Git status",
+    desc = "Show Git status",
 })
 
 api.nvim_create_user_command("GitDiff", function()
@@ -466,7 +535,7 @@ api.nvim_create_user_command("GitDiff", function()
         return vim.notify("File not in HEAD", vim.log.levels.ERROR)
     end
 
-    local diff = open_git_buffer("Git Diff", head, bo[buf].filetype)
+    open_git_buffer("Git Diff", head, bo[buf].filetype)
 
     cmd("windo diffthis")
     cmd("windo set scrollbind cursorbind")
